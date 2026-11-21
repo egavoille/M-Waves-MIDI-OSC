@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+build/*.spec
+dist/
+*.spec
+build/MWavesMidiOSC/
+.DS_Store
+config.json

@@ -1,0 +1,5 @@
+aiohttp>=3.9
+# Pilote MIDI : python-rtmidi (recommandé) n'a pas encore de version précompilée pour Python 3.13+,
+# on bascule alors automatiquement sur pygame-ce (portmidi).
+python-rtmidi>=1.5.8 ; python_version < "3.13"
+pygame-ce>=2.5 ; python_version >= "3.13"

@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M-Waves MIDI→OSC</title>
+<style>
+:root{
+  --bg:#101216; --panel:#181b21; --panel2:#1f232a; --line:#2b3039; --text:#e7e9ec; --muted:#8a92a0;
+  --accent:#f5a524; --accent-d:#f5a52433; --ok:#3ecf8e; --warn:#f5a524; --err:#ff5d5d; --blue:#5aa9ff;
+  --body:#23272f; --ctl:#2f343e; --ctl2:#3a404c;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+input,select{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+button{background:var(--ctl);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{background:var(--ctl2)}
+button.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+button.primary:hover{filter:brightness(1.08)}
+button.ghost{background:transparent}
+button.danger{color:var(--err)}
+button:disabled{opacity:.45;cursor:default}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.muted{color:var(--muted)}
+
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:16px;margin:0;letter-spacing:.3px;white-space:nowrap}
+header h1 span{color:var(--accent)}
+.hgroup{display:flex;align-items:center;gap:8px}
+.hgroup label{color:var(--muted);font-size:12.5px}
+#host{width:150px}#port{width:76px}
+.spacer{flex:1}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--err);margin-right:6px;vertical-align:middle}
+.dot.on{background:var(--ok)}
+.switch{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.switch input{display:none}
+.switch .tr{width:34px;height:18px;border-radius:9px;background:var(--ctl2);position:relative;transition:.15s}
+.switch .tr:after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#ccc;transition:.15s}
+.switch input:checked+.tr{background:var(--ok)}
+.switch input:checked+.tr:after{left:18px;background:#fff}
+#alerts>div{padding:8px 18px;background:#3a1d1d;color:#ffd0d0;border-bottom:1px solid #5a2a2a}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:0;height:calc(100% - 53px)}
+#left{display:flex;flex-direction:column;min-height:0;overflow:auto}
+#right{border-left:1px solid var(--line);background:var(--panel);overflow:auto}
+
+.tabs{display:flex;gap:4px;padding:12px 18px 0}
+.tab{padding:8px 16px;border-radius:8px 8px 0 0;background:transparent;border:1px solid transparent;border-bottom:none;color:var(--muted);cursor:pointer}
+.tab.active{background:var(--panel);border-color:var(--line);color:var(--text)}
+.tab .dot{width:7px;height:7px}
+.devbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 18px;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.devbar select{max-width:380px}
+a{text-decoration:none;color:inherit}
+.stage{padding:16px 18px 6px}
+.stage svg{width:100%;max-height:58vh;display:block;user-select:none}
+.hint{padding:0 18px 10px;color:var(--muted);font-size:12.5px}
+kbd{background:var(--ctl);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11.5px}
+
+/* SVG */
+/* couleurs d'origine des contrôleurs M-VAVE (boîtier blanc/gris clair, molettes et caps noirs) */
+.body{fill:#e8e9eb;stroke:#c9ccd0;stroke-width:2}
+.frame{fill:#f3f4f5;stroke:#d3d6da;stroke-width:1.5}
+.led{fill:#5b5f66}
+.ctl{cursor:pointer}
+.ctl .face{fill:#dfe0e3;stroke:#a7abb1;stroke-width:1.5;transition:fill .08s}
+.ctl:hover .face{stroke:#5c636d}
+.ctl .track{fill:#1b1c1f}
+.ctl .tick{stroke:#b9bdc3;stroke-width:1}
+.ctl .hit{fill:transparent}
+.ctl .thumb{fill:#2b2c30;stroke:#141517;stroke-width:1.5}
+.ctl:hover .thumb{stroke:#000}
+.ctl .grip{stroke:#8d9198;stroke-width:2}
+.ctl.knob .face{fill:#25262a;stroke:#9da1a8;stroke-width:3}
+.ctl.knob .ind{stroke:#e9eaec;stroke-width:3;stroke-linecap:round}
+.ctl text{fill:#4b5058;font-size:13px;font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.ctl .lbl,.dlbl{fill:#6c717a;font-size:12px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.ctl.pad .face{fill:#f7f6fb;stroke:#c8c9d0;stroke-width:1.5}
+.ctl.pad text{fill:#8a8e96;font-size:13px}
+.deco .face{fill:#dfe0e3;stroke:#7d5fc0;stroke-width:2}
+.deco text{fill:#5a4a8c;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.ctl.on .face{fill:var(--accent)}
+.ctl.pad.on .face{fill:#ffd27a}
+.ctl.lit .face{fill:#8fe3b4}
+.ctl.pad.lit .face{fill:#b8f2d0}
+.ctl.lit.on .face{fill:var(--accent)}
+.log .in{color:#9fd3ff;cursor:pointer}
+.log .in:hover{text-decoration:underline}
+.ledbox{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px 12px 4px;margin-top:6px}
+.ledstate{display:inline-block;width:10px;height:10px;border-radius:50%;background:#444;margin-left:6px;vertical-align:middle}
+.ledstate.on{background:#3ee08a;box-shadow:0 0 8px #3ee08a}
+.ctl.on text{fill:#111}
+.ctl.act .face,.ctl.act .thumb{stroke:var(--accent);stroke-width:3}
+.ctl.sel .face,.ctl.sel .thumb,.ctl.sel .track{stroke:#1f7aff;stroke-width:3.5}
+.ctl.learning .face,.ctl.learning .thumb{stroke:#f08a00;stroke-width:4;animation:pulse .8s infinite alternate}
+@keyframes pulse{from{stroke-opacity:1}to{stroke-opacity:.15}}
+.badge{stroke:#fff;stroke-width:2;display:none}
+.badge.b-bound{display:block;fill:#ef8f00}
+.badge.b-ok{display:block;fill:#1fae6a}
+.badge.b-addr{display:block;fill:#6b7280}
+
+.section{padding:12px 18px}
+.section h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:4px 10px;cursor:pointer;font-size:12.5px}
+.chip.sel{border-color:var(--blue)}
+.chip.act{border-color:var(--accent)}
+.chip .badge2{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:#6b7280}
+.unas{display:flex;flex-direction:column;gap:4px}
+.unas .row{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.unas .row .t{flex:1}
+.unas .row button{padding:3px 8px;font-size:12px}
+
+.logs{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:6px 18px 18px}
+.log{background:#0c0e11;border:1px solid var(--line);border-radius:8px;height:190px;overflow:auto;padding:6px 8px}
+.log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0}
+.log .err{color:var(--err)}
+.log .info{color:var(--accent)}
+.loghead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.loghead span{font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.loghead button{padding:2px 8px;font-size:12px}
+
+/* éditeur */
+.ed{padding:16px 18px}
+.ed h2{font-size:17px;margin:0 0 2px}
+.ed .sub{color:var(--muted);font-size:12.5px;margin-bottom:14px}
+.field{margin-bottom:12px}
+.field>label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px}
+.field input,.field select{width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.bindbox{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:14px}
+.bindbox .t{flex:1}
+.help{font-size:12px;color:var(--muted);margin-top:4px}
+.help code{color:var(--text)}
+.preview{background:#0c0e11;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:4px 0 14px;word-break:break-all}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.check{display:flex;align-items:center;gap:8px;color:var(--text)!important;font-size:13px!important}
+.check input{width:auto}
+.empty{padding:28px 18px;color:var(--muted)}
+.empty b{color:var(--text)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:16px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+hr{border:none;border-top:1px solid var(--line);margin:16px 0}
+
+#banner{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent);color:#111;padding:10px 16px;border-radius:10px;font-weight:600;display:none;align-items:center;gap:14px;z-index:10;box-shadow:0 6px 24px #0008}
+#banner button{background:#111;color:#fff;border-color:#111}
+#toast{position:fixed;right:18px;bottom:18px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--ok);padding:10px 14px;border-radius:8px;max-width:440px;display:none;z-index:10}
+.sim{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sim input{width:64px}
+@media (max-width:1600px){#backend{display:none}}
+#langSel{padding:6px 6px}
+@media (max-width:1050px){main{grid-template-columns:1fr;height:auto}#right{border-left:none;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>M-Waves <span>MIDI→OSC</span></h1>
+  <div class="hgroup">
+    <label for="host" data-i18n="target"></label>
+    <input id="host" class="mono" placeholder="IP" spellcheck="false">
+    <input id="port" class="mono" type="number" min="1" max="65535" placeholder="Port">
+    <button id="applyTarget" data-i18n="apply"></button>
+  </div>
+  <div class="hgroup" data-i18n-title="listen_tip">
+    <label for="lport" data-i18n="listen"></label>
+    <input id="lport" class="mono" type="number" min="0" max="65535" style="width:76px">
+  </div>
+  <label class="switch" data-i18n-title="osc_send_tip"><input type="checkbox" id="oscEnabled"><span class="tr"></span><span data-i18n="osc_send"></span></label>
+  <div class="spacer"></div>
+  <span class="muted" id="backend"></span>
+  <span id="conn"><span class="dot"></span></span>
+  <select id="langSel" data-i18n-title="lang_tip"></select>
+  <a href="/config.json" download="mwaves-config.json"><button data-i18n="export"></button></a>
+  <button id="importBtn" data-i18n="import"></button>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+</header>
+<div id="alerts"></div>
+<main>
+  <section id="left">
+    <div class="tabs" id="tabs"></div>
+    <div class="devbar" id="devbar"></div>
+    <div class="stage" id="stage"></div>
+    <div class="hint" data-i18n-html="hint_html"></div>
+    <div class="section" id="freeSec"></div>
+    <div class="section" id="unasSec"></div>
+    <div class="section" id="simSec" style="display:none"></div>
+    <div class="logs">
+      <div><div class="loghead"><span data-i18n="midi_in"></span><button data-clear="midiLog" class="ghost" data-i18n="clear"></button></div><div class="log mono" id="midiLog"></div></div>
+      <div><div class="loghead"><span><span data-i18n="osc_out"></span> · <span style="color:#9fd3ff" data-i18n="osc_in_short"></span></span><button data-clear="oscLog" class="ghost" data-i18n="clear"></button></div><div class="log mono" id="oscLog"></div></div>
+    </div>
+  </section>
+  <aside id="right"><div id="editor"></div></aside>
+</main>
+<div id="banner"><span id="bannerText"></span><button id="cancelLearn" data-i18n="cancel"></button></div>
+<div id="toast"></div>
+
+<script src="/i18n.js"></script>
+<script>
+"use strict";
+const MODE_KEYS = ["absolute","press","press_release","release","toggle","rel2","rel64","relsign"];
+const PRESETS = [
+  {g:"g_eos", n:"p_sub", address:"/eos/sub/1", args:"$v", mode:"absolute", min:0, max:1, vtype:"f"},
+  {g:"g_eos", n:"p_bump", address:"/eos/sub/1/fire", args:"$v", mode:"press_release", min:0, max:1, vtype:"f"},
+  {g:"g_eos", n:"p_go", address:"/eos/key/go_0", args:"$v", mode:"press_release", min:0, max:1, vtype:"f"},
+  {g:"g_eos", n:"p_stop", address:"/eos/key/stop_back", args:"$v", mode:"press_release", min:0, max:1, vtype:"f"},
+  {g:"g_eos", n:"p_key_other", address:"/eos/key/clear_cmd", args:"$v", mode:"press_release", min:0, max:1, vtype:"f"},
+  {g:"g_eos_params", n:"p_intens", eos:"intens", rng:[0,100]},
+  {g:"g_eos_params", n:"p_red", eos:"red", rng:[0,100]},
+  {g:"g_eos_params", n:"p_green", eos:"green", rng:[0,100]},
+  {g:"g_eos_params", n:"p_blue", eos:"blue", rng:[0,100]},
+  {g:"g_eos_params", n:"p_white", eos:"white", rng:[0,100]},
+  {g:"g_eos_params", n:"p_colorwheel", eos:"color_select", rng:[0,100]},
+  {g:"g_eos_params", n:"p_zoom", eos:"zoom", rng:[0,100]},
+  {g:"g_eos_params", n:"p_pan", eos:"pan", rng:[-270,270]},
+  {g:"g_eos_params", n:"p_tilt", eos:"tilt", rng:[-135,135]},
+  {g:"g_eos", n:"p_active_wheel", address:"/eos/active/wheel/1", args:"$v", mode:"rel2", step:1, vtype:"f", accumulate:false},
+  {g:"g_eos", n:"p_macro", address:"/eos/newcmd", args:"\"Macro 1#\"", mode:"press", min:0, max:1, vtype:"f"},
+  {g:"g_eos", n:"p_chan_level", address:"/eos/newcmd", args:"\"Chan 1 At $v#\"", mode:"absolute", min:0, max:100, vtype:"i"},
+  {g:"g_qlab", n:"q_go", address:"/go", args:"", mode:"press", min:0, max:1, vtype:"f"},
+  {g:"g_qlab", n:"q_stop", address:"/stop", args:"", mode:"press", min:0, max:1, vtype:"f"},
+  {g:"g_qlab", n:"q_panic", address:"/panic", args:"", mode:"press", min:0, max:1, vtype:"f"},
+  {g:"g_generic", n:"p_val01", args:"$v", mode:"absolute", min:0, max:1, vtype:"f"},
+  {g:"g_generic", n:"p_val127", args:"$v", mode:"absolute", min:0, max:127, vtype:"i"},
+  {g:"g_generic", n:"p_trigger", args:"1", mode:"press", min:0, max:1, vtype:"i"},
+  {g:"g_generic", n:"p_toggle01", args:"$v", mode:"toggle", min:0, max:1, vtype:"i"},
+  {g:"g_generic", n:"p_enc_acc", args:"$v", mode:"rel2", step:0.01, vtype:"f", min:0, max:1, accumulate:true},
+];
+
+const S = {leds:new Set(), state:null, layouts:null, cfg:null, tab:"mixer", sel:null, learn:null, langSet:false, connected:false,
+           vis:{mixer:{}, pad:{}}, unas:{mixer:new Map(), pad:new Map()}, timers:{}};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let ws;
+
+/* ---------------- langue ---------------- */
+function applyStatic(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.querySelectorAll("[data-i18n-html]").forEach(el => el.innerHTML = t(el.dataset.i18nHtml));
+  document.querySelectorAll("[data-i18n-title]").forEach(el => el.title = t(el.dataset.i18nTitle));
+  $("#langSel").innerHTML = LANGS.map(([k, n]) => `<option value="${k}" ${k===LANG?"selected":""}>${n}</option>`).join("");
+  setConn(S.connected);
+}
+function setLang(l, persist){
+  if (!I18N[l]) l = "en";
+  LANG = l; S.langSet = true;
+  if (persist) send({type:"set_lang", lang:l});
+  applyStatic();
+  if (S.state){
+    $("#simSec").dataset.done = "";
+    renderAll(); renderEditor(true);
+  }
+}
+$("#langSel").onchange = e => setLang(e.target.value, true);
+LANG = detectLang(); applyStatic();
+
+function fmtErr(e){
+  if (!e) return "";
+  if (typeof e === "string") return e;
+  return t(e.code, e) + (e.win ? t("err_open_win") : "");
+}
+
+/* ---------------- connexion ---------------- */
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => setConn(true);
+  ws.onclose = () => { setConn(false); setTimeout(connect, 1500); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === "state") onState(m);
+    else if (m.type === "batch") m.items.forEach(onItem);
+  };
+}
+function send(o){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function setConn(on){ S.connected = on; $("#conn").innerHTML = `<span class="dot ${on?"on":""}"></span>${on ? t("server") : t("offline")}`; }
+
+/* ---------------- état ---------------- */
+function onState(m){
+  S.state = m; S.layouts = m.layouts; S.cfg = m.config; S.learn = m.learn; S.leds = new Set(m.leds || []);
+  if (!S.langSet){
+    LANG = (S.cfg.lang && I18N[S.cfg.lang]) ? S.cfg.lang : detectLang();
+    S.langSet = true; applyStatic();
+  }
+  if (document.activeElement !== $("#lport")) $("#lport").value = S.cfg.listen_port ?? 8001;
+  if (document.activeElement !== $("#host") && document.activeElement !== $("#port")){
+    $("#host").value = S.cfg.target.host; $("#port").value = S.cfg.target.port;
+  }
+  $("#oscEnabled").checked = !!S.cfg.osc_enabled;
+  $("#backend").textContent = m.backend ? `MIDI : ${m.backend} · v${m.version}` : "";
+  if (S.sel && !ctlExists(S.sel.dev, S.sel.ctl)) S.sel = null;
+  renderAll(); renderEditor();
+}
+function renderAll(){
+  const m = S.state;
+  const al = [m.backend_error, m.target_error, m.listen_error].filter(Boolean).map(fmtErr);
+  $("#alerts").innerHTML = al.map(a => `<div>${esc(a)}</div>`).join("");
+  renderTabs(); renderDevbar(); renderStage(); renderFree(); renderUnas(); renderSim(); renderBanner();
+}
+function ctlExists(dev, ctl){ return !!layoutCtl(dev, ctl) || S.cfg.devices[dev].free.some(f => f.id === ctl); }
+function layoutCtl(dev, ctl){ return S.layouts[dev].controls.find(c => c.id === ctl); }
+function ctlName(c){ return c.nk ? t("cn_" + c.nk, c.np) : c.name; }
+function ctlInfo(dev, ctl){
+  const c = layoutCtl(dev, ctl);
+  if (c) return {name:ctlName(c), kind:c.kind, free:false};
+  const f = S.cfg.devices[dev].free.find(f => f.id === ctl);
+  if (!f) return {name:ctl, kind:"button", free:true};
+  const m = mapping(dev, ctl);
+  return {name: f.name || (m && m.binding ? bindText(m.binding) : ctl), kind:f.kind || "button", free:true, rawName:f.name || ""};
+}
+function mapping(dev, ctl){ return S.cfg.devices[dev].controls[ctl]; }
+function badgeClass(dev, ctl){
+  const m = mapping(dev, ctl);
+  if (!m) return "";
+  if (m.binding && m.address) return "b-ok";
+  if (m.binding) return "b-bound";
+  if (m.address) return "b-addr";
+  return "";
+}
+function bindText(b){
+  if (!b) return t("not_learned");
+  const n = {note:"Note", cc:"CC", pb:"Pitch bend", pc:"Prog. change", at:"Aftertouch", pat:t("t_pat")}[b.type] || b.type;
+  return n + (["note","cc","pc","pat"].includes(b.type) ? ` ${b.num}` : "") + ` · ${t("channel")} ${b.ch + 1}`;
+}
+
+/* ---------------- onglets & barre ---------------- */
+function renderTabs(){
+  $("#tabs").innerHTML = Object.values(S.layouts).map(L => {
+    const st = S.state.status[L.id];
+    return `<div class="tab ${S.tab===L.id?"active":""}" data-tab="${L.id}"><span class="dot ${st.connected?"on":""}"></span>${esc(L.name)}</div>`;
+  }).join("");
+}
+function renderDevbar(){
+  const dev = S.tab, st = S.state.status[dev], pref = S.cfg.devices[dev].port;
+  const ports = S.state.ports;
+  let opts = `<option value="__auto" ${pref==null?"selected":""}>${esc(t("auto_named", {m:S.layouts[dev].match[0]}))}</option>`;
+  opts += `<option value="__none" ${pref===""?"selected":""}>${esc(t("none_disabled"))}</option>`;
+  const list = [...ports]; if (pref && !list.includes(pref)) list.push(pref);
+  opts += list.map(p => `<option value="${esc(p)}" ${p===pref?"selected":""}>${esc(p)}${ports.includes(p)?"":" "+esc(t("absent"))}</option>`).join("");
+  const outs = S.state.out_ports || [], opref = S.cfg.devices[dev].out_port;
+  let oopts = `<option value="__auto" ${opref==null?"selected":""}>${esc(t("auto"))}${st.out_port ? ` (${esc(st.out_port)})` : ""}</option>`;
+  oopts += `<option value="__none" ${opref===""?"selected":""}>${esc(t("none_out"))}</option>`;
+  const olist = [...outs]; if (opref && !olist.includes(opref)) olist.push(opref);
+  oopts += olist.map(p => `<option value="${esc(p)}" ${p===opref?"selected":""}>${esc(p)}${outs.includes(p)?"":" "+esc(t("absent"))}</option>`).join("");
+  const all = [...liveControls(dev).map(c=>c.id), ...S.cfg.devices[dev].free.map(f=>f.id)];
+  const bound = all.filter(id => mapping(dev,id)?.binding).length;
+  const ok = all.filter(id => mapping(dev,id)?.binding && mapping(dev,id)?.address).length;
+  const portList = ports.length ? ports.map(p => `<span class="mono">${esc(p)}</span>`).join(" · ") : esc(t("none_lc"));
+  $("#devbar").innerHTML = `
+    <span><span class="dot ${st.connected?"on":""}"></span>${st.connected ? t("connected", {port:`<b>${esc(st.port)}</b>`}) : esc(t("not_connected"))}</span>
+    <label class="muted">${esc(t("midi_port"))}</label><select id="portSel">${opts}</select>
+    <label class="muted" title="${esc(t("led_out_tip"))}">${esc(t("led_out"))}</label><select id="outSel" style="max-width:220px">${oopts}</select>
+    ${st.identifying ? `<button class="primary" id="identBtn">${esc(t("ident_wait", {dev:S.layouts[dev].name}))}</button>`
+                     : `<button id="identBtn" title="${esc(t("ident_tip"))}">${esc(t("ident_btn"))}</button>`}
+    <span class="spacer"></span>
+    <span class="muted">${esc(t("counts", {b:bound, o:ok, n:all.length}))}</span>
+    ${st.error ? `<div style="flex-basis:100%;color:var(--err)">${esc(fmtErr(st.error))}</div>` : ""}
+    ${!st.connected && !st.error && !st.identifying ? `<div style="flex-basis:100%" class="muted">${t("ports_seen", {list:portList}).replace(/«|»|“|”|„/g, m => esc(m))}</div>` : ""}`;
+  $("#identBtn").onclick = () => send({type: st.identifying ? "identify_cancel" : "identify", dev});
+  $("#outSel").onchange = e => {
+    const v = e.target.value;
+    send({type:"set_out_port", dev, port: v==="__auto" ? null : v==="__none" ? "" : v});
+  };
+  $("#portSel").onchange = e => {
+    const v = e.target.value;
+    send({type:"set_port", dev, port: v==="__auto" ? null : v==="__none" ? "" : v});
+  };
+}
+
+/* ---------------- schéma SVG ---------------- */
+function ctlSVG(dev, c){
+  const ttl = `<title>${esc(ctlName(c))}</title>`;
+  let inner = "", bx = 0, by = 0;
+  if (c.kind === "fader"){
+    const tw = c.tw || 44;
+    let ticks = "";
+    for (let i = 0; i <= 10; i++){ const y = c.y + i * c.h / 10; ticks += `<line class="tick" x1="${c.x-14}" x2="${c.x-8}" y1="${y}" y2="${y}"/>`; }
+    inner = `<rect class="hit" x="${c.x-tw/2-4}" y="${c.y-16}" width="${tw+8}" height="${c.h+32}"/>
+      <rect class="track" x="${c.x-4}" y="${c.y}" width="8" height="${c.h}" rx="4"/>${ticks}
+      <g class="thumbg" transform="translate(0,${c.h})"><rect class="thumb" x="${c.x-tw/2}" y="${c.y-14}" width="${tw}" height="28" rx="4"/>
+      <line class="grip" x1="${c.x-tw/2+6}" x2="${c.x+tw/2-6}" y1="${c.y}" y2="${c.y}"/></g>
+      <text class="lbl" x="${c.x}" y="${c.y+c.h+30}">${esc(c.label)}</text>`;
+    bx = c.x + tw/2 + 2; by = c.y - 12;
+  } else if (c.kind === "knob"){
+    inner = `<circle class="face" cx="${c.x}" cy="${c.y}" r="${c.r}"/>
+      <line class="ind" x1="${c.x}" y1="${c.y}" x2="${c.x}" y2="${c.y - c.r + 6}" transform="rotate(-135 ${c.x} ${c.y})"/>`
+      + (c.top ? `<text class="lbl" x="${c.x}" y="${c.y - c.r - 14}">${esc(c.top)}</text>` : "");
+    bx = c.x + c.r * .78; by = c.y - c.r * .78;
+  } else {
+    inner = `<rect class="face" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="${c.kind==="pad"?8:6}"/>
+      ${multiText(c.x + c.w/2, c.y + c.h/2, c.label, c.kind === "pad" ? 14 : (c.label.length > 3 ? 11 : 14))}`;
+    bx = c.x + c.w - 3; by = c.y + 3;
+  }
+  if (c.deco) return `<g class="deco">${ttl}${inner}</g>`;
+  return `<g class="ctl ${c.kind}" id="g-${dev}-${c.id}" data-dev="${dev}" data-ctl="${c.id}">${ttl}${inner}<circle class="badge" cx="${bx}" cy="${by}" r="5"/></g>`;
+}
+function multiText(x, y, label, fs){
+  const lines = String(label).split("\n"), lh = fs * 1.15, y0 = y - (lines.length - 1) * lh / 2;
+  return `<text x="${x}" y="${y0}" style="font-size:${fs}px">${lines.map((l, i) => `<tspan x="${x}" dy="${i ? lh : 0}">${esc(l)}</tspan>`).join("")}</text>`;
+}
+function liveControls(dev){ return S.layouts[dev].controls.filter(c => !c.deco); }
+function renderStage(){
+  const L = S.layouts[S.tab], [W, H] = L.view;
+  $("#stage").innerHTML = `<svg viewBox="-10 -10 ${W+20} ${H+20}" xmlns="http://www.w3.org/2000/svg">
+    <rect class="body" x="0" y="0" width="${W}" height="${H}" rx="22"/>
+    ${(L.decor || []).map(d => d.t === "led" ? `<rect class="led" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" rx="2"/>`
+        : d.t === "text" ? `<text class="dlbl" x="${d.x}" y="${d.y}">${esc(d.s)}</text>`
+        : `<rect class="frame" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" rx="${d.rx || 6}"/>`).join("")}
+    ${L.controls.map(c => ctlSVG(L.id, c)).join("")}</svg>`;
+  liveControls(L.id).forEach(c => updateCtl(L.id, c.id));
+}
+function updateCtl(dev, ctl){
+  const g = document.getElementById(`g-${dev}-${ctl}`);
+  const chip = document.getElementById(`chip-${dev}-${ctl}`);
+  const sel = S.sel && S.sel.dev === dev && S.sel.ctl === ctl;
+  const learning = S.learn && S.learn.dev === dev && S.learn.ctl === ctl;
+  if (chip){ chip.classList.toggle("sel", !!sel); }
+  if (!g) return;
+  g.classList.toggle("sel", !!sel);
+  g.classList.toggle("learning", !!learning);
+  g.classList.toggle("lit", S.leds.has(`${dev}/${ctl}`));
+  g.querySelector(".badge").setAttribute("class", "badge " + badgeClass(dev, ctl));
+  const c = layoutCtl(dev, ctl), v = S.vis[dev][ctl] || {};
+  if (c.kind === "fader"){
+    const n = v.n ?? 0;
+    g.querySelector(".thumbg").setAttribute("transform", `translate(0,${(1 - n) * c.h})`);
+  } else if (c.kind === "knob"){
+    const a = v.a ?? -135;
+    g.querySelector(".ind").setAttribute("transform", `rotate(${a} ${c.x} ${c.y})`);
+  } else {
+    g.classList.toggle("on", !!v.on);
+  }
+}
+function flash(dev, ctl){
+  for (const id of [`g-${dev}-${ctl}`, `chip-${dev}-${ctl}`]){
+    const el = document.getElementById(id); if (!el) continue;
+    el.classList.add("act");
+    clearTimeout(S.timers[id]);
+    S.timers[id] = setTimeout(() => el.classList.remove("act"), 160);
+  }
+}
+
+/* ---------------- contrôles libres & messages non affectés ---------------- */
+function renderFree(){
+  const dev = S.tab, free = S.cfg.devices[dev].free;
+  if (!free.length){ $("#freeSec").innerHTML = ""; return; }
+  $("#freeSec").innerHTML = `<h3>${esc(t("extra_controls"))}</h3><div class="chips">${free.map(f => {
+    const b = badgeClass(dev, f.id);
+    const col = b==="b-ok" ? "var(--ok)" : b==="b-bound" ? "var(--warn)" : "#6b7280";
+    return `<span class="chip" id="chip-${dev}-${f.id}" data-dev="${dev}" data-ctl="${f.id}"><span class="badge2" style="background:${col}"></span>${esc(ctlInfo(dev, f.id).name)}</span>`;
+  }).join("")}</div>`;
+  free.forEach(f => updateCtl(dev, f.id));
+}
+function renderUnas(){
+  const dev = S.tab, map = S.unas[dev];
+  if (!map.size){ $("#unasSec").innerHTML = ""; return; }
+  const selOk = S.sel && S.sel.dev === dev;
+  const rows = [...map.values()].slice(-12).reverse().map(u => `<div class="row mono">
+      <span class="t">${esc(bindText(u.binding))} <span class="muted">= ${u.raw}</span></span>
+      ${selOk ? `<button data-bindsel='${esc(JSON.stringify(u.binding))}'>${esc(t("assign_to", {name:ctlInfo(dev, S.sel.ctl).name}))}</button>` : ""}
+      <button data-addfree='${esc(JSON.stringify(u.binding))}'>${esc(t("create_ctl"))}</button></div>`).join("");
+  $("#unasSec").innerHTML = `<h3>${esc(t("unassigned"))} <button class="ghost" id="clearUnas" style="padding:0 6px;font-size:12px">${esc(t("clear"))}</button></h3><div class="unas">${rows}</div>`;
+}
+let unasT = null;
+function renderUnasSoon(){ if (!unasT) unasT = setTimeout(() => { unasT = null; renderUnas(); }, 250); }
+
+/* ---------------- simulateur (mode démo) ---------------- */
+function renderSim(){
+  const on = S.state.backend === "démo";
+  $("#simSec").style.display = on ? "" : "none";
+  if (!on || $("#simSec").dataset.done) return;
+  $("#simSec").dataset.done = 1;
+  $("#simSec").innerHTML = `<h3>${esc(t("sim_title"))}</h3><div class="sim">
+    <select id="simT"><option value="176">CC</option><option value="144">Note On</option><option value="128">Note Off</option><option value="224">Pitch bend</option></select>
+    ${esc(t("sim_channel"))} <input id="simC" type="number" value="1" min="1" max="16"> ${esc(t("sim_num"))} <input id="simN" type="number" value="1" min="0" max="127">
+    ${esc(t("sim_value"))} <input id="simV" type="number" value="127" min="0" max="16383"> <button id="simGo">${esc(t("send"))}</button></div>`;
+  $("#simGo").onclick = () => {
+    const ty = +$("#simT").value, ch = (+$("#simC").value - 1) & 15, n = +$("#simN").value & 127, v = +$("#simV").value;
+    const msg = ty === 224 ? [ty|ch, v & 127, (v >> 7) & 127] : [ty|ch, n, v & 127];
+    send({type:"simulate", dev:S.tab, msg});
+  };
+}
+
+/* ---------------- éditeur ---------------- */
+function renderEditor(force){
+  const ed = $("#editor");
+  if (!force && ed.contains(document.activeElement) && ed.dataset.key === keyOf(S.sel)) { refreshEditorLive(); return; }
+  ed.dataset.key = keyOf(S.sel);
+  if (!S.sel){
+    ed.innerHTML = `<div class="empty">${t("empty_html")}
+      <div class="legend"><span><i style="background:var(--ok)"></i>${esc(t("lg_ok"))}</span><span><i style="background:var(--warn)"></i>${esc(t("lg_bound"))}</span><span><i style="background:#6b7280"></i>${esc(t("lg_addr"))}</span></div></div>`;
+    return;
+  }
+  const {dev, ctl} = S.sel, info = ctlInfo(dev, ctl);
+  const m = Object.assign({binding:null, address:"", args:"$v", mode: info.kind==="fader"||info.kind==="knob" ? "absolute" : "press_release",
+                           min:0, max:1, vtype:"f", step:1, accumulate:false}, mapping(dev, ctl) || {});
+  const learning = S.learn && S.learn.dev === dev && S.learn.ctl === ctl;
+  const L = Object.assign({source:"none", address:"", cond:"gt", thresh:0.5, on:127, off:0, custom:false, type:"note", ch:0, num:0}, m.led || {});
+  const groups = [...new Set(PRESETS.map(p => p.g))];
+  const presetOpts = `<option value="">${esc(t("choose_preset"))}</option>` + groups.map(g =>
+    `<optgroup label="${esc(t(g))}">${PRESETS.map((p,i) => p.g===g ? `<option value="${i}">${esc(t(p.n))}</option>` : "").join("")}</optgroup>`).join("");
+  const kinds = ["fader","knob","button","pad"];
+  const sel = (a, b) => a === b ? "selected" : "";
+  ed.innerHTML = `<div class="ed">
+    <h2>${esc(info.name)}</h2>
+    <div class="sub">${esc(S.layouts[dev].name)} · ${esc(t("kl_" + info.kind))}${info.free ? " · " + esc(t("extra_ctl")) : ""}</div>
+    ${info.free ? `<div class="row2"><div class="field"><label>${esc(t("name"))}</label><input id="fName" value="${esc(info.rawName)}" placeholder="${esc(info.name)}"></div>
+      <div class="field"><label>${esc(t("type"))}</label><select id="fKind">${kinds.map(k => `<option value="${k}" ${sel(k, info.kind)}>${esc(t("k_" + k))}</option>`).join("")}</select></div></div>` : ""}
+    <div class="bindbox"><span class="t"><span class="muted">${esc(t("midi_lbl"))}</span> <b class="mono">${esc(bindText(m.binding))}</b></span>
+      <button class="${learning?"":"primary"}" id="learnBtn">${esc(learning ? t("waiting") : t("learn"))}</button>
+      ${m.binding ? `<button id="unbindBtn" title="${esc(t("unbind_tip"))}">${esc(t("unbind"))}</button>` : ""}</div>
+    <div class="field"><label>${esc(t("preset"))}</label><select id="preset">${presetOpts}</select>
+      <div class="help">${t("preset_help_html")}</div></div>
+    <div class="field"><label>${esc(t("osc_addr"))}</label><input id="address" class="mono" spellcheck="false" placeholder="/eos/sub/1" value="${esc(m.address)}"></div>
+    <div class="field"><label>${esc(t("args"))}</label><input id="args" class="mono" spellcheck="false" value="${esc(m.args)}">
+      <div class="help">${t("args_help_html")}</div></div>
+    <div class="field"><label>${esc(t("behavior"))}</label><select id="mode">${MODE_KEYS.map(k => `<option value="${k}" ${sel(k, m.mode)}>${esc(t("m_" + k))}</option>`).join("")}</select></div>
+    <div class="row3">
+      <div class="field"><label id="lMin">Min</label><input id="min" type="number" step="any" value="${m.min}"></div>
+      <div class="field"><label id="lMax">Max</label><input id="max" type="number" step="any" value="${m.max}"></div>
+      <div class="field"><label>${esc(t("vtype"))}</label><select id="vtype"><option value="f" ${m.vtype!=="i"?"selected":""}>${esc(t("float"))}</option><option value="i" ${sel(m.vtype, "i")}>${esc(t("int"))}</option></select></div>
+    </div>
+    <div class="row2" id="relRow">
+      <div class="field"><label>${esc(t("step"))}</label><input id="step" type="number" step="any" value="${m.step}"></div>
+      <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="accumulate" ${m.accumulate?"checked":""}>${esc(t("accumulate"))}</label></div>
+    </div>
+    <div class="field"><label>${esc(t("preview"))}</label><div class="preview mono" id="preview"></div></div>
+    <div class="field"><label>${esc(t("last_val"))}</label><div class="mono" id="live">—</div></div>
+    <div class="btns"><button id="testBtn">${esc(t("test_send"))}</button><button class="danger ghost" id="resetBtn">${esc(t("reset"))}</button></div>
+    <hr>
+    <h2 style="font-size:15px">${esc(t("led_title"))} <span class="ledstate ${S.leds.has(`${dev}/${ctl}`)?"on":""}" id="ledState"></span></h2>
+    <div class="ledbox">
+      <div class="field"><label>${esc(t("led_source"))}</label><select id="ledSource">
+        <option value="none" ${sel(L.source, "none")}>${esc(t("led_none"))}</option>
+        <option value="local" ${sel(L.source, "local")}>${esc(t("led_local"))}</option>
+        <option value="osc" ${sel(L.source, "osc")}>${esc(t("led_osc"))}</option></select></div>
+      <div id="ledOscRow">
+        <div class="field"><label>${esc(t("led_addr"))}</label><input id="ledAddr" class="mono" spellcheck="false" placeholder="/eos/out/..." value="${esc(L.address)}">
+          <div class="help">${t("led_addr_help_html")}</div></div>
+        <div class="row2">
+          <div class="field"><label>${esc(t("led_cond"))}</label><select id="ledCond"><option value="gt" ${L.cond!=="eq"?"selected":""}>${esc(t("gt"))}</option><option value="eq" ${sel(L.cond, "eq")}>${esc(t("eq"))}</option></select></div>
+          <div class="field"><label>${esc(t("thresh"))}</label><input id="ledThresh" type="number" step="any" value="${L.thresh}"></div>
+        </div>
+      </div>
+      <div id="ledMsgRow">
+        <div class="row2">
+          <div class="field"><label>${esc(t("led_on"))}</label><input id="ledOn" type="number" min="0" max="127" value="${L.on}"></div>
+          <div class="field"><label>${esc(t("led_off"))}</label><input id="ledOff" type="number" min="0" max="127" value="${L.off}"></div>
+        </div>
+        <div class="help" style="margin:-6px 0 10px">${esc(t("led_rgb_help"))}</div>
+        <div class="field"><label class="check"><input type="checkbox" id="ledCustom" ${L.custom?"checked":""}>${esc(t("led_custom"))}</label></div>
+        <div class="row3" id="ledCustomRow">
+          <div class="field"><label>${esc(t("type"))}</label><select id="ledType"><option value="note" ${L.type!=="cc"?"selected":""}>Note</option><option value="cc" ${sel(L.type, "cc")}>CC</option></select></div>
+          <div class="field"><label>${esc(t("channel_cap"))}</label><input id="ledCh" type="number" min="1" max="16" value="${(+L.ch||0)+1}"></div>
+          <div class="field"><label>${esc(t("num"))}</label><input id="ledNum" type="number" min="0" max="127" value="${L.num}"></div>
+        </div>
+        <div class="btns" style="margin-bottom:10px"><button id="ledTestOn">${esc(t("led_test_on"))}</button><button id="ledTestOff">${esc(t("led_test_off"))}</button></div>
+        <div class="help" id="ledWarn" style="margin-bottom:8px"></div>
+      </div>
+    </div>
+  </div>`;
+  let tmr;
+  const save = () => {
+    const mp = {address:$("#address").value.trim(), args:$("#args").value, mode:$("#mode").value,
+      min:parseFloat($("#min").value)||0, max:parseFloat($("#max").value), vtype:$("#vtype").value,
+      step:parseFloat($("#step").value), accumulate:$("#accumulate").checked,
+      led:{source:$("#ledSource").value, address:$("#ledAddr").value.trim(), cond:$("#ledCond").value,
+           thresh:parseFloat($("#ledThresh").value)||0, on:clamp127($("#ledOn").value, 127), off:clamp127($("#ledOff").value, 0),
+           custom:$("#ledCustom").checked, type:$("#ledType").value, ch:Math.max(0, Math.min(15, (parseInt($("#ledCh").value)||1) - 1)),
+           num:clamp127($("#ledNum").value, 0)}};
+    if (isNaN(mp.max)) mp.max = 1; if (isNaN(mp.step)) mp.step = 1;
+    const cur = mapping(dev, ctl) || {}; Object.assign(cur, mp); S.cfg.devices[dev].controls[ctl] = cur;
+    send({type:"set_mapping", dev, ctl, mapping:mp});
+    updateModeUI(); updatePreview(); updateLedUI(); updateCtl(dev, ctl);
+  };
+  ["ledSource","ledCond","ledThresh","ledOn","ledOff","ledCustom","ledType","ledCh","ledNum"].forEach(id => $("#"+id).addEventListener("change", save));
+  $("#ledAddr").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(save, 400); });
+  $("#ledTestOn").onclick = () => { save(); send({type:"test_led", dev, ctl, on:true}); };
+  $("#ledTestOff").onclick = () => { save(); send({type:"test_led", dev, ctl, on:false}); };
+  ["address","args"].forEach(id => $("#"+id).addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(save, 400); updatePreview(); }));
+  ["mode","min","max","vtype","step","accumulate"].forEach(id => $("#"+id).addEventListener("change", save));
+  $("#preset").onchange = e => {
+    let p = PRESETS[+e.target.value]; if (!p) return;
+    const curMode = $("#mode").value;
+    if (p.eos){                       // paramètre Eos : roue pour un encodeur, valeur pour un fader
+      const kind = ctlInfo(dev, ctl).kind;
+      p = kind === "knob"
+        ? {address:`/eos/wheel/${p.eos}`, args:"$v", mode: curMode.startsWith("rel") ? curMode : "rel2", step:1, vtype:"f", accumulate:false}
+        : kind === "fader"
+        ? {address:`/eos/param/${p.eos}`, args:"$v", mode:"absolute", min:p.rng[0], max:p.rng[1], vtype:"f"}
+        : {address:`/eos/param/${p.eos}`, args:"$v", mode:"press_release", min:p.rng[0], max:p.rng[1], vtype:"f"};
+    }
+    if (p.address !== undefined) $("#address").value = p.address;
+    $("#args").value = p.args;
+    if (p.mode){ $("#mode").value = (p.mode.startsWith("rel") && curMode.startsWith("rel")) ? curMode : p.mode; }
+    if (p.min !== undefined) $("#min").value = p.min;
+    if (p.max !== undefined) $("#max").value = p.max;
+    if (p.vtype) $("#vtype").value = p.vtype;
+    if (p.step !== undefined) $("#step").value = p.step;
+    if (p.accumulate !== undefined) $("#accumulate").checked = p.accumulate;
+    save(); e.target.value = "";
+    if (p.address) { const a = $("#address"); a.focus(); a.setSelectionRange(a.value.length, a.value.length); }
+  };
+  $("#learnBtn").onclick = () => learning ? send({type:"learn_cancel"}) : startLearn(dev, ctl);
+  if ($("#unbindBtn")) $("#unbindBtn").onclick = () => send({type:"unbind", dev, ctl});
+  $("#testBtn").onclick = () => { save(); send({type:"test", dev, ctl}); };
+  $("#resetBtn").onclick = () => { if (confirm(t("confirm_reset", {name:info.name}) + (info.free ? t("confirm_reset_free") : ""))) send({type:"reset", dev, ctl}); };
+  if (info.free){
+    $("#fName").addEventListener("change", e => send({type:"set_label", dev, ctl, name:e.target.value}));
+    $("#fKind").addEventListener("change", e => send({type:"set_free_kind", dev, ctl, kind:e.target.value}));
+  }
+  updateModeUI(); updatePreview(); updateLedUI(); refreshEditorLive();
+}
+function clamp127(v, d){ const n = parseInt(v); return isNaN(n) ? d : Math.max(0, Math.min(127, n)); }
+function updateLedUI(){
+  const src = $("#ledSource").value;
+  $("#ledOscRow").style.display = src === "osc" ? "" : "none";
+  $("#ledMsgRow").style.display = src === "none" ? "none" : "";
+  $("#ledCustomRow").style.display = $("#ledCustom").checked ? "" : "none";
+  const {dev, ctl} = S.sel, m = mapping(dev, ctl) || {}, st = S.state.status[dev];
+  const w = [];
+  if (!$("#ledCustom").checked && (!m.binding || !["note","cc"].includes(m.binding.type))) w.push(t("warn_learn"));
+  if (!st.out_port) w.push(t("warn_out"));
+  if (src === "local" && !["toggle","press","press_release","release"].includes($("#mode").value)) w.push(t("warn_local"));
+  $("#ledWarn").innerHTML = w.map(x => `<span style="color:var(--warn)">⚠ ${esc(x)}</span>`).join("<br>");
+}
+function keyOf(s){ return s ? `${s.dev}/${s.ctl}` : ""; }
+function updateModeUI(){
+  const mode = $("#mode").value, rel = mode.startsWith("rel"), acc = $("#accumulate").checked;
+  $("#relRow").style.display = rel ? "" : "none";
+  const lbl = {absolute:["l_min_abs","l_max_abs"], press:["l_min_unused","l_val_press"],
+    press_release:["l_val_released","l_val_pressed"], release:["l_min_unused","l_val_release"],
+    toggle:["l_val_off","l_val_on"]}[mode] || (acc ? ["l_min","l_max"] : ["l_min_unused","l_max_unused"]);
+  $("#lMin").textContent = t(lbl[0]); $("#lMax").textContent = t(lbl[1]);
+}
+function fmtNum(x, vt){ if (vt === "i") return String(Math.round(x)); const s = (+x).toFixed(4).replace(/\.?0+$/,""); return s === "-0" ? "0" : s; }
+function updatePreview(){
+  const el = $("#preview"); if (!el) return;
+  const addr = $("#address").value.trim(), mode = $("#mode").value, vt = $("#vtype").value;
+  if (!addr){ el.innerHTML = `<span class="muted">${esc(t("no_addr"))}</span>`; return; }
+  let v = parseFloat($("#max").value) || 0;
+  if (mode.startsWith("rel") && !$("#accumulate").checked) v = parseFloat($("#step").value) || 1;
+  const sv = fmtNum(v, vt), subs = {"$v":sv, "$n":"1", "$raw":"127", "$d":"1"};
+  const toks = [...$("#args").value.matchAll(/"([^"]*)"|(\S+)/g)].map(tk => {
+    if (tk[1] !== undefined) return `"${tk[1].replace(/\$(raw|v|n|d)/g, k => subs[k])}"`;
+    return subs[tk[2]] ?? tk[2].replace(/\$(raw|v|n|d)/g, k => subs[k]);
+  });
+  el.textContent = (addr.startsWith("/") ? addr : "/" + addr) + (toks.length ? "  " + toks.join(" ") : "");
+}
+function refreshEditorLive(){
+  if (!S.sel) return; const el = $("#live"); if (!el) return;
+  const v = S.vis[S.sel.dev][S.sel.ctl];
+  el.textContent = v && v.raw !== undefined ? `MIDI ${v.raw}${v.d !== undefined ? ` (${v.d>0?"+":""}${v.d} ${t(Math.abs(v.d)>1 ? "ticks" : "tick")})` : ""}${v.v !== undefined ? ` → $v = ${fmtNum(v.v)}` : ""}` : "—";
+}
+
+/* ---------------- apprentissage ---------------- */
+function startLearn(dev, ctl){ select(dev, ctl); send({type:"learn", dev, ctl}); }
+function renderBanner(){
+  const b = $("#banner");
+  if (S.learn){
+    const info = ctlInfo(S.learn.dev, S.learn.ctl), kind = info.kind;
+    const what = t(kind === "knob" ? "learn_knob" : kind === "fader" ? "learn_fader" : "learn_button");
+    $("#bannerText").textContent = t("learning", {name:info.name, dev:S.layouts[S.learn.dev].name, what});
+    b.style.display = "flex";
+    if (S.tab !== S.learn.dev){ S.tab = S.learn.dev; renderTabs(); renderDevbar(); renderStage(); renderFree(); }
+  } else b.style.display = "none";
+}
+function toast(msg, isErr){
+  const el = $("#toast"); el.textContent = msg; el.style.display = "block";
+  el.style.borderLeftColor = isErr ? "var(--err)" : "var(--ok)";
+  clearTimeout(S.timers.toast); S.timers.toast = setTimeout(() => el.style.display = "none", 4200);
+}
+
+/* ---------------- éléments reçus ---------------- */
+function logLine(id, html, cls){
+  const box = document.getElementById(id), d = document.createElement("div");
+  if (cls) d.className = cls; d.innerHTML = html;
+  box.prepend(d); while (box.childNodes.length > 200) box.lastChild.remove();
+}
+function onItem(it){
+  const devName = S.layouts ? S.layouts[it.dev]?.name : it.dev;
+  if (it.type === "midi"){
+    const btxt = bindText(it.binding);
+    if (it.ctl){
+      const info = ctlInfo(it.dev, it.ctl), v = S.vis[it.dev][it.ctl] = S.vis[it.dev][it.ctl] || {};
+      v.raw = it.raw; v.v = it.v; v.d = it.d;
+      if (info.kind === "fader") v.n = it.n;
+      else if (info.kind === "knob"){
+        if (it.acc_n !== undefined) v.a = -135 + 270 * Math.max(0, Math.min(1, it.acc_n));
+        else if (it.d !== undefined) v.a = ((v.a ?? 0) + it.d * 12);
+        else v.a = -135 + 270 * it.n;
+      } else v.on = it.on;
+      updateCtl(it.dev, it.ctl); flash(it.dev, it.ctl);
+      if (S.sel && S.sel.dev === it.dev && S.sel.ctl === it.ctl) refreshEditorLive();
+      logLine("midiLog", `<span class="muted">${esc(devName)}</span> ${esc(btxt)} = ${it.raw} → ${esc(info.name)}`);
+    } else {
+      S.unas[it.dev].delete(it.key); S.unas[it.dev].set(it.key, it);
+      if (S.unas[it.dev].size > 40) S.unas[it.dev].delete(S.unas[it.dev].keys().next().value);
+      if (it.dev === S.tab) renderUnasSoon();
+      logLine("midiLog", `<span class="muted">${esc(devName)}</span> ${esc(btxt)} = ${it.raw} <span class="muted">${esc(t("unassigned_tag"))}</span>`);
+    }
+  } else if (it.type === "osc"){
+    if (it.ok) logLine("oscLog", `${esc(it.address)} <span class="muted">${esc(it.args)}</span>`);
+    else {
+      const err = it.error === "err_no_target" ? (it.target_error ? fmtErr(it.target_error) : t("err_no_target")) : it.error;
+      logLine("oscLog", `${esc(it.address)} — ${esc(err)}`, "err");
+    }
+  } else if (it.type === "learned"){
+    let txt = `${ctlInfo(it.dev, it.ctl).name} ← ${bindText(it.binding)}`;
+    if (it.removed) txt += t("removed_from", {name:ctlInfo(it.dev, it.removed).name});
+    if (it.enc_undetected) txt += t("enc_undetected");
+    toast(t("learned", {text:txt}));
+    logLine("midiLog", esc(t("learned", {text:txt})), "info");
+    if (it.key) { S.unas[it.dev].delete(it.key); renderUnasSoon(); }
+  } else if (it.type === "led"){
+    const k = `${it.dev}/${it.ctl}`; it.on ? S.leds.add(k) : S.leds.delete(k);
+    updateCtl(it.dev, it.ctl);
+    if (S.sel && S.sel.dev === it.dev && S.sel.ctl === it.ctl && $("#ledState")) $("#ledState").classList.toggle("on", !!it.on);
+  } else if (it.type === "oscin"){
+    logLine("oscLog", `<span data-oscaddr="${esc(it.address)}" title="${esc(t("oscin_tip"))}">← ${esc(it.address)} <span class="muted">${esc(it.args)}</span></span>`, "in");
+  } else if (it.type === "toast"){
+    const msg = it.code ? t(it.code, it.vars) : it.text;
+    toast(msg, it.error);
+    logLine("midiLog", esc(msg), it.error ? "err" : "info");
+  } else if (it.type === "learn_progress"){
+    $("#bannerText").textContent = it.code ? t(it.code) : it.text;
+  } else if (it.type === "select"){
+    S.tab = it.dev; select(it.dev, it.ctl); renderTabs(); renderDevbar(); renderStage(); renderFree();
+  }
+}
+
+/* ---------------- interactions ---------------- */
+function select(dev, ctl){
+  const prev = S.sel; S.sel = {dev, ctl};
+  if (prev) updateCtl(prev.dev, prev.ctl);
+  updateCtl(dev, ctl); renderEditor(true); renderUnas();
+}
+document.addEventListener("click", e => {
+  const tab = e.target.closest("[data-tab]");
+  if (tab){ S.tab = tab.dataset.tab; renderTabs(); renderDevbar(); renderStage(); renderFree(); renderUnas(); return; }
+  const g = e.target.closest(".ctl,.chip");
+  if (g){ select(g.dataset.dev, g.dataset.ctl); return; }
+  const af = e.target.closest("[data-addfree]");
+  if (af){ const b = JSON.parse(af.dataset.addfree); S.unas[S.tab].delete(`${b.type}:${b.ch}:${b.num}`); send({type:"add_free", dev:S.tab, binding:b}); renderUnas(); return; }
+  const bs = e.target.closest("[data-bindsel]");
+  if (bs && S.sel){ const b = JSON.parse(bs.dataset.bindsel); S.unas[S.tab].delete(`${b.type}:${b.ch}:${b.num}`); send({type:"bind", dev:S.sel.dev, ctl:S.sel.ctl, binding:b}); renderUnas(); return; }
+  const oa = e.target.closest("[data-oscaddr]");
+  if (oa){
+    if (!S.sel || !$("#ledAddr")) { toast(t("select_first"), true); return; }
+    $("#ledSource").value = "osc"; $("#ledAddr").value = oa.dataset.oscaddr;
+    $("#ledSource").dispatchEvent(new Event("change"));
+    toast(t("led_feedback_set", {name:ctlInfo(S.sel.dev, S.sel.ctl).name, addr:oa.dataset.oscaddr})); return;
+  }
+  const cl = e.target.closest("[data-clear]");
+  if (cl){ document.getElementById(cl.dataset.clear).innerHTML = ""; return; }
+  if (e.target.id === "clearUnas"){ S.unas[S.tab].clear(); renderUnas(); }
+});
+document.addEventListener("dblclick", e => {
+  const g = e.target.closest(".ctl,.chip"); if (g) startLearn(g.dataset.dev, g.dataset.ctl);
+});
+document.addEventListener("keydown", e => {
+  const typing = ["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName);
+  if (e.key === "Escape" && S.learn){ send({type:"learn_cancel"}); return; }
+  if (!typing && (e.key === "l" || e.key === "L") && S.sel){ startLearn(S.sel.dev, S.sel.ctl); }
+});
+$("#cancelLearn").onclick = () => send({type:"learn_cancel"});
+$("#applyTarget").onclick = () => send({type:"set_target", host:$("#host").value.trim(), port:parseInt($("#port").value) || 8000});
+["host","port"].forEach(id => $("#"+id).addEventListener("keydown", e => { if (e.key === "Enter") $("#applyTarget").click(); }));
+$("#lport").addEventListener("change", e => send({type:"set_listen_port", port:parseInt(e.target.value) || 0}));
+$("#oscEnabled").onchange = e => send({type:"set_osc_enabled", enabled:e.target.checked});
+$("#importBtn").onclick = () => $("#importFile").click();
+$("#importFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const cfg = JSON.parse(await f.text()); if (!cfg.devices) throw new Error(t("import_bad"));
+        if (confirm(t("import_confirm"))) { send({type:"import", config:cfg}); toast(t("imported")); } }
+  catch (err) { toast(t("import_fail", {err:err.message}), true); }
+  e.target.value = "";
+};
+connect();
+</script>
+</body>
+</html>
