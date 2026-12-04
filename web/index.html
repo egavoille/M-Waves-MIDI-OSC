@@ -77,7 +77,6 @@ kbd{background:var(--ctl);border:1px solid var(--line);border-radius:4px;padding
 .ctl text{fill:#4b5058;font-size:13px;font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .ctl .lbl,.dlbl{fill:#6c717a;font-size:12px;font-weight:600;text-anchor:middle;dominant-baseline:central}
 .ctl.pad .face{fill:#f7f6fb;stroke:#c8c9d0;stroke-width:1.5}
-.body.dark{fill:#1d1e21;stroke:#0c0d0f}
 .ctl text.sub{fill:#55595f;font-size:11px;font-style:italic;font-weight:600;text-anchor:start}
 .ctl.pad text{fill:#8a8e96;font-size:13px}
 .deco .face{fill:#dfe0e3;stroke:#7d5fc0;stroke-width:2}
@@ -407,7 +406,7 @@ function liveControls(dev){ return S.layouts[dev].controls.filter(c => !c.deco);
 function renderStage(){
   const L = S.layouts[S.tab], [W, H] = L.view;
   $("#stage").innerHTML = `<svg viewBox="-10 -10 ${W+20} ${H+20}" xmlns="http://www.w3.org/2000/svg">
-    <rect class="body ${L.theme === "dark" ? "dark" : ""}" x="0" y="0" width="${W}" height="${H}" rx="${L.theme === "dark" ? 34 : 22}"/>
+    <rect class="body" x="0" y="0" width="${W}" height="${H}" rx="${L.radius || 22}"/>
     ${(L.decor || []).map(d => d.t === "led" ? `<rect class="led" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" rx="2"/>`
         : d.t === "text" ? `<text class="dlbl" x="${d.x}" y="${d.y}">${esc(d.s)}</text>`
         : `<rect class="frame" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" rx="${d.rx || 6}"/>`).join("")}

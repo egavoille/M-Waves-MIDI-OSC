@@ -26,7 +26,7 @@ from pathlib import Path
 from aiohttp import web, WSMsgType
 
 APP_NAME = "M-Waves MIDI→OSC"
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 
 log = logging.getLogger("mwaves")
 
@@ -104,8 +104,8 @@ def build_layouts():
         if deco:
             d["deco"] = True
         P.append(d)
-    # ---- SMC-PAD Pocket : boîtier noir, 16 pads seuls (PAD1 en bas à gauche, PRESETS 1-4 sur la rangée du haut)
-    pocket = {"id": "pocket", "name": "SMC-PAD Pocket", "view": [760, 760], "theme": "dark",
+    # ---- SMC-PAD Pocket : boîtier aux coins arrondis, 16 pads seuls (PAD1 en bas à gauche, PRESETS 1-4 sur la rangée du haut)
+    pocket = {"id": "pocket", "name": "SMC-PAD Pocket", "view": [760, 760], "radius": 34,
               "match": ["smc-pad pocket", "smc pad pocket", "pad pocket", "padpocket", "pocket"], "controls": []}
     for r in range(4):
         for c in range(4):
