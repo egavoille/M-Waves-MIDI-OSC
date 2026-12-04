@@ -5,9 +5,9 @@
   </picture>
 </p>
 
-# M-Waves MIDI→OSC — v0.4.1
+# M-Waves MIDI→OSC — v0.5
 
-Convertit le MIDI des contrôleurs **M-VAVE SMC-Mixer** et **SMC-PAD** en messages **OSC** (UDP).
+Convertit le MIDI des contrôleurs **M-VAVE SMC-Mixer**, **SMC-PAD** et **SMC-PAD Pocket** en messages **OSC** (UDP).
 Tout se règle dans une page web : schéma du contrôleur, MIDI learn, message OSC par contrôle.
 Fonctionne sur **Windows** et **macOS**. Interface en 10 langues, au choix dans le menu en haut à droite : français, anglais, espagnol, italien, allemand, portugais, néerlandais, polonais, tchèque, suédois.
 

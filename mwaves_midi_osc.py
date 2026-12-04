@@ -26,7 +26,7 @@ from pathlib import Path
 from aiohttp import web, WSMsgType
 
 APP_NAME = "M-Waves MIDI→OSC"
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 
 log = logging.getLogger("mwaves")
 
@@ -80,7 +80,7 @@ def build_layouts():
 
     # ---- SMC-PAD : 8 encodeurs (2 colonnes, 1-2 en bas), 16 pads (PAD1 en bas à gauche), 10 touches à droite
     pad = {"id": "pad", "name": "SMC-PAD", "view": [1000, 660],
-           "match": ["smc-pad", "smc pad", "smcpad", "pad"], "controls": [],
+           "match": ["smc-pad", "smc pad", "smcpad", "pad"], "exclude": ["pocket"], "controls": [],
            "decor": [dict(t="text", x=90 + (k % 2) * 130, y=105 + (3 - k // 2) * 140 + 50, s=w)
                      for k, w in enumerate(["RATE", "SWING", "TEMPO", "LATCH"])]}
     P = pad["controls"]
@@ -104,7 +104,18 @@ def build_layouts():
         if deco:
             d["deco"] = True
         P.append(d)
-    return {"mixer": mixer, "pad": pad}
+    # ---- SMC-PAD Pocket : boîtier noir, 16 pads seuls (PAD1 en bas à gauche, PRESETS 1-4 sur la rangée du haut)
+    pocket = {"id": "pocket", "name": "SMC-PAD Pocket", "view": [760, 760], "theme": "dark",
+              "match": ["smc-pad pocket", "smc pad pocket", "pad pocket", "padpocket", "pocket"], "controls": []}
+    for r in range(4):
+        for c in range(4):
+            n = (3 - r) * 4 + c + 1
+            d = dict(id=f"pad{n}", kind="pad", x=38 + c * 174, y=38 + r * 174, w=150, h=150,
+                     label=f"PAD{n}", name=f"Pad {n}", nk="pad", np={"n": n})
+            if r == 0:
+                d["sub"] = f"○ PRESETS {c + 1}"
+            pocket["controls"].append(d)
+    return {"mixer": mixer, "pad": pad, "pocket": pocket}
 
 
 LAYOUTS = build_layouts()
@@ -546,7 +557,7 @@ class DemoBackend:
     name = "démo"
 
     def __init__(self):
-        self.ports = ["SMC-Mixer (démo)", "SMC-PAD (démo)", "USB MIDI Device (démo)"]
+        self.ports = ["SMC-Mixer (démo)", "SMC-PAD (démo)", "SMC-PAD Pocket (démo)", "USB MIDI Device (démo)"]
         self.cbs = {}
         self.sent = []          # messages MIDI « envoyés » (pour les tests)
 
@@ -750,9 +761,10 @@ class Bridge:
             return None
         if pref:
             return pref if pref in ports else None
+        excl = LAYOUTS[dev].get("exclude", [])
         for pat in LAYOUTS[dev]["match"]:
             for p in ports:
-                if p not in taken and pat in p.lower():
+                if p not in taken and pat in p.lower() and not any(x in p.lower() for x in excl):
                     return p
         return None
 
@@ -821,9 +833,10 @@ class Bridge:
             for o in outs:
                 if o not in taken and ni and norm_port_name(o) == ni:
                     return o
+        excl = LAYOUTS[dev].get("exclude", [])
         for pat in LAYOUTS[dev]["match"]:
             for o in outs:
-                if o not in taken and pat in o.lower():
+                if o not in taken and pat in o.lower() and not any(x in o.lower() for x in excl):
                     return o
         return None
 

@@ -77,6 +77,8 @@ kbd{background:var(--ctl);border:1px solid var(--line);border-radius:4px;padding
 .ctl text{fill:#4b5058;font-size:13px;font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .ctl .lbl,.dlbl{fill:#6c717a;font-size:12px;font-weight:600;text-anchor:middle;dominant-baseline:central}
 .ctl.pad .face{fill:#f7f6fb;stroke:#c8c9d0;stroke-width:1.5}
+.body.dark{fill:#1d1e21;stroke:#0c0d0f}
+.ctl text.sub{fill:#55595f;font-size:11px;font-style:italic;font-weight:600;text-anchor:start}
 .ctl.pad text{fill:#8a8e96;font-size:13px}
 .deco .face{fill:#dfe0e3;stroke:#7d5fc0;stroke-width:2}
 .deco text{fill:#5a4a8c;font-weight:600;text-anchor:middle;dominant-baseline:central}
@@ -229,7 +231,7 @@ const PRESETS = [
 ];
 
 const S = {leds:new Set(), state:null, layouts:null, cfg:null, tab:"mixer", sel:null, learn:null, langSet:false, connected:false,
-           vis:{mixer:{}, pad:{}}, unas:{mixer:new Map(), pad:new Map()}, timers:{}};
+           vis:{}, unas:{}, timers:{}};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let ws;
@@ -278,6 +280,7 @@ function setConn(on){ S.connected = on; $("#conn").innerHTML = `<span class="dot
 
 /* ---------------- état ---------------- */
 function onState(m){
+  for (const d of Object.keys(m.layouts)){ S.vis[d] = S.vis[d] || {}; S.unas[d] = S.unas[d] || new Map(); }
   S.state = m; S.layouts = m.layouts; S.cfg = m.config; S.learn = m.learn; S.leds = new Set(m.leds || []);
   if (!S.langSet){
     LANG = (S.cfg.lang && I18N[S.cfg.lang]) ? S.cfg.lang : detectLang();
@@ -389,7 +392,8 @@ function ctlSVG(dev, c){
     bx = c.x + c.r * .78; by = c.y - c.r * .78;
   } else {
     inner = `<rect class="face" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="${c.kind==="pad"?8:6}"/>
-      ${multiText(c.x + c.w/2, c.y + c.h/2, c.label, c.kind === "pad" ? 14 : (c.label.length > 3 ? 11 : 14))}`;
+      ${multiText(c.x + c.w/2, c.y + c.h/2, c.label, c.kind === "pad" ? 14 : (c.label.length > 3 ? 11 : 14))}`
+      + (c.sub ? `<text class="sub" x="${c.x + 12}" y="${c.y + 18}">${esc(c.sub)}</text>` : "");
     bx = c.x + c.w - 3; by = c.y + 3;
   }
   if (c.deco) return `<g class="deco">${ttl}${inner}</g>`;
@@ -403,7 +407,7 @@ function liveControls(dev){ return S.layouts[dev].controls.filter(c => !c.deco);
 function renderStage(){
   const L = S.layouts[S.tab], [W, H] = L.view;
   $("#stage").innerHTML = `<svg viewBox="-10 -10 ${W+20} ${H+20}" xmlns="http://www.w3.org/2000/svg">
-    <rect class="body" x="0" y="0" width="${W}" height="${H}" rx="22"/>
+    <rect class="body ${L.theme === "dark" ? "dark" : ""}" x="0" y="0" width="${W}" height="${H}" rx="${L.theme === "dark" ? 34 : 22}"/>
     ${(L.decor || []).map(d => d.t === "led" ? `<rect class="led" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" rx="2"/>`
         : d.t === "text" ? `<text class="dlbl" x="${d.x}" y="${d.y}">${esc(d.s)}</text>`
         : `<rect class="frame" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" rx="${d.rx || 6}"/>`).join("")}
